@@ -781,7 +781,7 @@
   const $ = id => document.getElementById(id);
   const DEFAULT_CID = "bf9f380acd184859b7a48a26475196bb";
   // ---- version (bump APP_VERSION with every update) ----
-  const APP_VERSION = "43";
+  const APP_VERSION = "45";
   const APP_DATE = "Nov 25, 2026";
   if(!store.get("cid")) store.set("cid", DEFAULT_CID);
 
@@ -951,6 +951,7 @@
   }
   function apiError(e){
     if(e.message==="NOAUTH"){ showGate(true); return; }
+    if(e.message==="WAKING") return;                               // v45: Spotify is being opened on this phone
     if(e.status===404 || /NO_ACTIVE_DEVICE/i.test(e.reason||e.message)){
       toast(typeof ON_PHONE!=="undefined" && ON_PHONE ? "Pick where to play — or tap your phone under Asleep to wake it" : "Pick a device to play on");
       openPanel("devices"); return; }
@@ -996,8 +997,9 @@
       clearRunout();                                                // music started from somewhere else
     }
     const currentProgressBefore = S.playing ? currentProgress() : -1e9;
-    if(!st){ S.playing=false; S.device=null; renderDevice(); renderPlay(); return; }
+    if(!st || !st.item){ S.playing=false; if(!st) S.device=null; renderDevice(); renderPlay(); showResume(); return; }
     const item=st.item;
+    S.resume=null; saveLast(st,item);
     S.playing=!!st.is_playing; S.progress=st.progress_ms||0; S.duration=item?item.duration_ms:0; S.fetchedAt=performance.now();
     S.device=st.device; if(st.device && st.device.id) store.set("lastDev",st.device.id); S.shuffle=!!st.shuffle_state; S.repeat=st.repeat_state||"off";
     renderDevice(); renderPlay(); renderToggles(); renderSfx(); if(Sound.autoMuted()) Sound.sleep();
@@ -1016,6 +1018,31 @@
     if(id!==S.trackId){ S.trackId=id; S.trackUri=item?item.uri:null; renderTrack(item); markNowPlaying(); if(item && S.playing) $("app").querySelector(".deck").classList.remove("empty"); if(currentTab==="queue" && isPanelVisible()) loadQueue(); }
     checkSideCrossing(st);
     checkRecordEnd(st, prevRec);
+  }
+  // ---- v44: remember the last thing playing, so after Spotify forgets (or on a fresh start) you can pick up where you left off ----
+  let lastSave=0;
+  function saveLast(st,item){
+    if(!item || !item.uri) return;
+    const now=Date.now(); if(now-lastSave<4000 && item.uri===S.trackUri) return; lastSave=now;
+    const imgs=(item.album&&item.album.images)||item.images||[];
+    try{ store.set("lastplay", JSON.stringify({ ctx:st.context?st.context.uri:null, uri:item.uri, id:item.id||item.uri, pos:st.progress_ms||0, dur:item.duration_ms||0,
+      name:item.name, artists:(item.artists||[]).map(a=>a.name), album:item.album?{uri:item.album.uri, name:item.album.name, images:imgs.slice(0,3)}:{images:imgs.slice(0,3)}, t:now })); }catch(e){}
+  }
+  function showResume(){
+    if(S.trackUri || S.resume || S.busy) return;
+    let L=null; try{ L=JSON.parse(store.get("lastplay")||"null"); }catch(e){}
+    if(!L || !L.uri) return;
+    S.resume=L;
+    S.trackId=L.id; S.trackUri=L.uri; S.contextUri=L.ctx; S.progress=L.pos; S.duration=L.dur; S.fetchedAt=performance.now();
+    renderTrack({id:L.id, uri:L.uri, name:L.name, duration_ms:L.dur, artists:(L.artists||[]).map(n=>({name:n})), album:L.album});
+    if(L.ctx) loadSide();
+    document.querySelector(".deck").classList.remove("empty");
+    toast(`Last playing: “${L.name}” at ${fmt(L.pos)} — press play to pick up where you left off`);
+  }
+  function resumeBody(L){
+    const ctx=L.ctx||"";
+    if(/^spotify:(album|playlist):/.test(ctx)) return {context_uri:ctx, offset:{uri:L.uri}, position_ms:L.pos||0};
+    return {uris:[L.uri], position_ms:L.pos||0};       // Liked Songs, artists, radio: just that song, from that spot
   }
   function renderTrack(item){
     if(!item){ $("title").textContent="Nothing playing"; $("artist").textContent="Pick a device and press play"; setArt(null); return; }
@@ -1264,13 +1291,27 @@
       Sound.lift(); S.playing=false; S.progress=currentProgress(); renderPlay(); expectState({playing:false}); await api("/me/player/pause",{method:"PUT"}); });
     else needleDown(); };
   async function needleDown(){                    // resume: platter spins, arm swings over, needle drops, then the music
+    // v45: on a phone with nothing awake, Spotify on this phone is asleep — open it for you, and the
+    // music starts on the phone by itself when you come back (no more starting Spotify first)
+    if(ON_PHONE && !S.device && !S.busy){
+      S.busy=true;
+      try{
+        const d=await api("/me/player/devices"); const list=((d&&d.devices)||[]).filter(x=>x&&x.id&&!x.is_restricted); rememberDevices(list);
+        if(!list.some(x=>x.type==="Smartphone"||x.type==="Tablet") && !list.some(x=>x.is_active)){
+          S.pendingPlay = S.resume ? resumeBody(S.resume) : (S.pendingPlay||null);
+          S.busy=false; wakePhone(null); return;
+        }
+      }catch(e){}
+      S.busy=false;
+    }
     S.busy=true; S.pendingPlay=null; Sound.init(); S.lockUntil=performance.now()+5000;
     const dk=document.querySelector(".deck"); if(dk.classList.contains("empty")){ dk.classList.remove("empty"); S.trackId=null; }
     $("playIcon").innerHTML=ICON_PAUSE; $("miniIcon").innerHTML=ICON_PAUSE;
     try{
       S.cueing=true; await wait(950);
       Sound.drop(true); await wait(Sound.lead(true));
-      await playCmd();
+      if(S.resume){ const L=S.resume; await playCmd(resumeBody(L)); S.resume=null; }   // v44: pick up where you left off
+      else await playCmd();
       S.pendingPlay=null;
       S.cueing=false; S.playing=true; S.fetchedAt=performance.now(); renderPlay(); expectState({playing:true});
     }catch(e){ S.cueing=false; renderPlay(); apiError(e); }
@@ -1336,7 +1377,7 @@
     // the only way to wake Spotify on an iPhone is to open the app; we'll move the music when you come back
     store.set("wake",JSON.stringify({name:name||null,t:Date.now(),body:S.pendingPlay||null}));
     S.pendingPlay=null;
-    toast("Opening Spotify… then come back here");
+    toast("Opening Spotify on this phone… then tap the ◀ back link in the top-left corner to come back — the music starts by itself");
     setTimeout(()=>{ location.href="spotify:"; },250);
   }
   async function finishWake(){
@@ -1867,6 +1908,11 @@
     catch(e){
       if(!noDevice(e)) throw e;
       const dev=await pickDevice().catch(()=>null);
+      if(!dev && ON_PHONE){                          // v45: nothing awake and we're on a phone: wake Spotify here, play when back
+        const known=Object.values(knownDevices()).some(()=>true);
+        let live=[]; try{ const d=await api("/me/player/devices"); live=(d&&d.devices)||[]; }catch(_){}
+        if(!live.length){ S.pendingPlay=body||null; wakePhone(null); const w=new Error("WAKING"); throw w; }
+      }
       if(!dev) throw e;                              // several or none awake: the Devices list opens
       await api("/me/player/play",{...opts,query:{device_id:dev.id}}); S.device=dev; renderDevice(); toast("Playing on "+dev.name);
     }
