@@ -275,6 +275,15 @@
     #app.nodetail .flow{height:calc(min(80vw, calc(92dvh - 400px)) + 96px)}
     #app.nodetail .flow-card{width:min(80vw, calc(92dvh - 400px));top:30px}
   }
+  /* v47: short landscape screens that get the phone layout (the car screen in its browser) — size the covers
+     by the height that's actually there, and keep the album name and buttons on one line */
+  @media (max-width:899px) and (max-height:640px) and (orientation:landscape){
+    #app .flow,#app.nodetail .flow{height:calc(min(36vw, calc(92dvh - 310px)) + 64px)}
+    #app .flow-card,#app.nodetail .flow-card{width:min(36vw, calc(92dvh - 310px));top:12px}
+    body .flow-cap{flex-wrap:nowrap;margin-top:-10px;row-gap:0}
+    body .flow-cap .txt{flex:1 1 auto;min-width:0}
+    #app.nodetail .panel{height:94dvh}
+  }
   @media (min-width:900px){
     .vt-row{position:absolute;top:56px;right:580px;height:auto}
     .viewtog{position:static;height:40px;padding:0 16px;font-size:14px;color:var(--text);background:rgba(25,19,14,.78)}
@@ -789,7 +798,7 @@
   const $ = id => document.getElementById(id);
   const DEFAULT_CID = "bf9f380acd184859b7a48a26475196bb";
   // ---- version (bump APP_VERSION with every update) ----
-  const APP_VERSION = "46";
+  const APP_VERSION = "47";
   const APP_DATE = "Nov 25, 2026";
   if(!store.get("cid")) store.set("cid", DEFAULT_CID);
 
