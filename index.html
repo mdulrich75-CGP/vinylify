@@ -316,6 +316,11 @@
     #app.bigcovers.immersive #pane-search #results{grid-row:1 / span 2}
     #app.bigcovers.immersive #immExit{display:flex}
     #app.bigcovers.immersive .pane .vt-row .viewtog{left:auto;right:4px}
+    /* v52: inside an artist or a crate, Back and the crate buttons sit beside "Search & menu" */
+    #app.bigcovers.immersive .pane .backbar{position:absolute;top:8px;left:172px;right:10px;z-index:7;padding:0;transform:none;gap:6px}
+    #app.bigcovers.immersive .pane .backbar .bk{height:34px;padding:0 14px;border-radius:18px;border:1px solid var(--line);background:rgba(18,14,12,.82)}
+    #app.bigcovers.immersive .pane .backbar .bka{height:34px}
+    #app.bigcovers.immersive .pane .backbar:has(.bka) ~ .vt-row .viewtog{top:50px}
   }
   #immExit{display:none;position:absolute;top:8px;left:10px;z-index:7;align-items:center;gap:7px;height:34px;padding:0 14px;border-radius:18px;border:1px solid var(--line);background:rgba(18,14,12,.82);color:var(--text);font:inherit;font-size:13.5px;cursor:pointer}
   #immExit svg{width:16px;height:16px;fill:var(--accent)}
@@ -622,7 +627,24 @@
   .jk-load{color:#8a7864;font-style:italic}
   .jk-load::before{content:"";display:inline-block;width:.8em;height:.8em;margin-right:6px;border:2px solid #b8a88f;border-top-color:#7a3b1d;border-radius:50%;animation:jkspin 1s linear infinite;vertical-align:-1px}
   @keyframes jkspin{to{transform:rotate(360deg)}}
-  .jk-bar{display:flex;gap:10px}
+  .jk-bar{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+  /* v52: crates — collections of albums, saved as private Spotify playlists named "Crate · …" */
+  #crSheet{position:fixed;inset:0;z-index:59;display:grid;place-items:center;padding:16px;background:rgba(8,6,4,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+  #crSheet.hidden{display:none}
+  .crbox{width:min(440px,100%);max-height:calc(100dvh - 32px);overflow-y:auto;background:#1d1611;border:1px solid var(--line);border-radius:20px;padding:18px 18px 14px;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+  .crhd{font-family:"DM Serif Display",serif;font-size:22px;margin:0 0 2px}
+  .crsub{color:var(--muted);font-size:13.5px;margin-bottom:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .crlist{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+  .crlist button{display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:11px 14px;border-radius:12px;background:#2a211a;border:1px solid var(--line);color:var(--text);font:inherit;font-size:15px;cursor:pointer}
+  .crlist button:hover{border-color:var(--accent)}
+  .crlist button .ck{margin-left:auto;color:var(--accent);font-size:13px}
+  .crlist .crnone{color:var(--muted);font-size:13.5px;padding:2px 2px 4px}
+  .crnew{display:flex;gap:8px}
+  .crnew input{flex:1;min-width:0;height:42px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:#120e0c;color:var(--text);font:inherit;font-size:15px}
+  .crnew button,.crcancel{height:42px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--accent);color:#1a120c;font:inherit;font-size:14.5px;font-weight:600;cursor:pointer}
+  .crcancel{display:block;width:100%;margin-top:10px;background:transparent;color:var(--muted);font-weight:400}
+  .backbar .bka{margin-left:4px;color:var(--text);border:1px solid var(--line);border-radius:16px;padding:5px 12px;font-size:13px;background:rgba(18,14,12,.82);white-space:nowrap}
+  .backbar .bka:first-of-type{margin-left:auto}
   .jk-bar button{background:#2d241c;color:var(--text);border:1px solid var(--line);border-radius:22px;height:40px;padding:0 18px;font:inherit;font-size:14px;cursor:pointer}
   .jk-bar button:hover{border-color:var(--accent)}
   #jkClose{width:40px;padding:0;font-size:22px;line-height:1}
@@ -641,6 +663,12 @@
 <div id="backdrop"></div><div class="grain"></div>
 
 <!-- Setup / login screen -->
+<div id="crSheet" class="hidden"><div class="crbox" role="dialog" aria-label="Add to a crate">
+  <div class="crhd">Add to a crate</div><div class="crsub" id="crWhat"></div>
+  <div class="crlist" id="crList"></div>
+  <form class="crnew" id="crForm"><input id="crName" placeholder="New crate, e.g. Christmas" maxlength="60" autocomplete="off"><button type="submit">Create</button></form>
+  <button class="crcancel" id="crCancel" type="button">Cancel</button>
+</div></div>
 <div class="gate hidden" id="gate">
   <div class="card">
     <h1>Vinylify<span style="color:var(--accent)">.</span></h1>
@@ -818,14 +846,14 @@
       <div class="jk-face jk-back"><div class="jk-scroll" id="jkBack"></div></div>
     </div>
   </div>
-  <div class="jk-bar"><button id="jkFlip">↻ Turn over</button><button id="jkQueue" class="hidden">+ Queue record</button><button id="jkPlace" class="jk-place hidden">Place on turntable</button><button id="jkClose" aria-label="Close">×</button></div>
+  <div class="jk-bar"><button id="jkFlip">↻ Turn over</button><button id="jkQueue" class="hidden">+ Queue record</button><button id="jkCrate" class="hidden">+ Crate</button><button id="jkPlace" class="jk-place hidden">Place on turntable</button><button id="jkClose" aria-label="Close">×</button></div>
 </div>
 <div id="toast"></div>
 
 <script>
 (() => {
   // ================= config & storage =================
-  const SCOPES = "user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-read-collaborative user-library-read";
+  const SCOPES = "user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-read-collaborative user-library-read playlist-modify-private playlist-modify-public";
   const REDIRECT = (location.origin + location.pathname).replace(/index\.html$/,"");
   const store = {
     get(k){ try{ return localStorage.getItem("vinyl."+k) }catch(e){ return null } },
@@ -834,7 +862,7 @@
   const $ = id => document.getElementById(id);
   const DEFAULT_CID = "bf9f380acd184859b7a48a26475196bb";
   // ---- version (bump APP_VERSION with every update) ----
-  const APP_VERSION = "51";
+  const APP_VERSION = "52";
   const APP_DATE = "Nov 25, 2026";
   if(!store.get("cid")) store.set("cid", DEFAULT_CID);
 
@@ -1734,7 +1762,11 @@
 
   // ---- turning API objects into browser items ----
   const mapAlbum = a => ({kind:"album",uri:a.uri,name:a.name,sub:(a.artists||[]).map(x=>x.name).join(", ")+(a.release_date?" · "+yearOf(a.release_date):""),art:midArt(a.images),big:bigArt(a.images)});
-  const mapPlaylist = p => ({kind:"playlist",uri:p.uri,name:p.name,sub:"Playlist · "+((p.owner&&p.owner.display_name)||""),art:midArt(p.images),big:bigArt(p.images),ownerId:p.owner&&p.owner.id,collab:!!p.collaborative});
+  const CRATE_PREFIX="Crate · ";
+  const isCrateName = n => typeof n==="string" && n.startsWith(CRATE_PREFIX);
+  const mapPlaylist = p => isCrateName(p.name)
+    ? ({kind:"crate",uri:p.uri,id:p.id,name:p.name.slice(CRATE_PREFIX.length),sub:"Crate of records",art:midArt(p.images),big:bigArt(p.images),ownerId:p.owner&&p.owner.id})
+    : ({kind:"playlist",uri:p.uri,name:p.name,sub:"Playlist · "+((p.owner&&p.owner.display_name)||""),art:midArt(p.images),big:bigArt(p.images),ownerId:p.owner&&p.owner.id,collab:!!p.collaborative});
   const mapArtist = a => ({kind:"artist",uri:a.uri,name:a.name,sub:"Artist",art:midArt(a.images),big:bigArt(a.images)});
   const mapTrack = t => ({uri:t.uri,name:t.name,artists:(t.artists||[]).map(a=>a.name).join(", "),dur:t.duration_ms,albumUri:t.album&&t.album.uri,albumName:t.album&&t.album.name,art:midArt(t.album&&t.album.images),big:bigArt(t.album&&t.album.images),thumb:smallArt(t.album&&t.album.images)});
 
@@ -1762,6 +1794,9 @@
           else out={tracks:d.items.map(x=>x&&(x.item||x.track)).filter(t=>t&&t.uri&&t.type!=="episode").map(mapTrack), total:d.total};
         }catch(e){ if(e.status===403||e.status===404) out={unavailable:true}; else throw e; }
       }
+    }else if(it.kind==="crate"){
+      out={albums:await Crates.albums(it)};
+      return out;                                    // not kept in detailCache — Crates keeps its own, cleared on every change
     }else if(it.kind==="artist"){
       let albums=[], url=`/artists/${idOf(it.uri)}/albums`, offset=0;
       for(let page=0; page<3; page++){
@@ -1807,6 +1842,7 @@
     return track ? {context_uri:it.uri, offset:{uri:track.uri}} : {context_uri:it.uri};
   }
   async function playItem(it, startIdx, track){
+    if(it && it.kind==="crate"){ Crates.play(it,false); return; }
     try{
       const body=await playBodyFor(it,startIdx,track);
       const sameRecord = S.contextUri && S.contextUri===it.uri && S.device;
@@ -1821,10 +1857,10 @@
   function renderBrowser(host, items, opts={}){
     const start=Math.max(0,Math.min(items.length-1,opts.start||0));
     host.innerHTML=`
-      ${opts.back?`<div class="backbar"><button class="bk">‹ Back</button><span class="where">${esc(opts.backLabel||"")}</span></div>`:""}
+      ${opts.back?`<div class="backbar"><button class="bk">‹ Back</button><span class="where">${esc(opts.backLabel||"")}</span>${opts.crate?`<button class="bka cpl">▶ Play crate</button><button class="bka csh">Shuffle</button>`:""}</div>`:""}
       <div class="vt-row"><button class="viewtog" title="Switch between big covers and covers with the track list"></button></div>
       <div class="flow">${items.map(it=>sleeveHTML("flow-card",it)).join("")}</div>
-      <div class="flow-cap"><span class="spacer40"></span><div class="txt"><div class="t1 fT"></div><div class="t2 fS"></div></div><span class="capacts"><button class="capbtn cs" title="Open the sleeve — tracks, credits, the album's story">Sleeve</button><button class="capbtn cq" title="Queue this record — it goes on when the one playing now is done">+ Queue</button></span><button class="playmini" title="Place on turntable" aria-label="Place on turntable">${PLAY_SVG}</button></div>
+      <div class="flow-cap"><span class="spacer40"></span><div class="txt"><div class="t1 fT"></div><div class="t2 fS"></div></div><span class="capacts"><button class="capbtn cs" title="Open the sleeve — tracks, credits, the album's story">Sleeve</button><button class="capbtn cq" title="Queue this record — it goes on when the one playing now is done">+ Queue</button>${opts.crate?`<button class="capbtn cr" title="Take this album out of the crate">Remove</button>`:`<button class="capbtn cc" title="Put this album in a crate — a collection you can pull up any time">+ Crate</button>`}</span><button class="playmini" title="Place on turntable" aria-label="Place on turntable">${PLAY_SVG}</button></div>
       <div class="detail"></div>
       ${opts.more?`<button class="more mo">Load more ${esc(opts.moreLabel||"")}</button>`:""}`;
     const fT=host.querySelector(".fT"), fS=host.querySelector(".fS"), detail=host.querySelector(".detail");
@@ -1840,6 +1876,17 @@
     vt.onclick=()=>{ store.set("browseview", bigCovers()?"list":null); document.querySelectorAll(".viewtog").forEach(()=>{}); applyDetailMode(items[cur]); setTog(); };
     host.querySelector(".cs").onclick=()=>{ if(window.__sleeve) window.__sleeve.open(items[cur]); };
     host.querySelector(".cq").onclick=()=>{ if(window.__recQ) window.__recQ.add(items[cur]); };
+    if(opts.crate){
+      host.querySelector(".cpl").onclick=()=>Crates.play(opts.crate,false);
+      host.querySelector(".csh").onclick=()=>Crates.play(opts.crate,true);
+      host.querySelector(".cr").onclick=async()=>{
+        const it=items[cur];
+        try{ await Crates.removeAlbum(opts.crate,it); toast(`Took “${it.name}” out of ${opts.crate.name}`);
+          const rest=items.filter(x=>x.uri!==it.uri);
+          if(rest.length) renderBrowser(host, rest, {...opts, start:Math.min(cur,rest.length-1)}); else openCrate(host, opts.crate, opts.back); }
+        catch(e){ if(e.message!=="NEEDPERM") apiError(e); }
+      };
+    } else host.querySelector(".cc").onclick=()=>Crates.pick(items[cur]);
     if(opts.more){
       const mb=host.querySelector(".mo");
       mb.onclick=async()=>{ mb.textContent="Loading…"; mb.disabled=true;
@@ -1853,13 +1900,14 @@
       try{
         const d=await fetchTracks(it); if(my!==token) return;
         if(d.unavailable){ detail.innerHTML=`<div class="empty">Spotify only lets apps like this show songs for playlists you made or collaborate on.<br>Tap the cover or ▶ to play it.</div>`; return; }
-        if(it.kind==="artist"){
-          if(!d.albums.length){ detail.innerHTML=`<div class="empty">No albums found.</div>`; return; }
-          detail.innerHTML=`<div class="sec">Albums & singles</div>`+d.albums.map((a,k)=>`
+        if(it.kind==="artist" || it.kind==="crate"){
+          if(!d.albums.length){ detail.innerHTML=`<div class="empty">${it.kind==="crate"?"This crate is empty. Open any album and tap + Crate to add it.":"No albums found."}</div>`; return; }
+          detail.innerHTML=`<div class="sec">${it.kind==="crate"?"Albums in this crate":"Albums & singles"}</div>`+d.albums.map((a,k)=>`
             <button class="row alb-row" data-k="${k}">${a.art?`<img src="${esc(a.art)}" alt="" loading="lazy">`:`<div class="sq"></div>`}
               <div class="txt"><div class="t1">${esc(a.name)}</div><div class="t2">${esc(a.sub)}</div></div></button>`).join("");
           detail.querySelectorAll("[data-k]").forEach(b=>b.onclick=()=>{
             const saved={items, opts:{...opts, start:i}};
+            if(it.kind==="crate"){ openCrate(host, it, ()=>renderBrowser(host, saved.items, saved.opts), +b.dataset.k); return; }
             renderBrowser(host, d.albums, {start:+b.dataset.k, back:()=>renderBrowser(host, saved.items, saved.opts), backLabel:it.name});
           });
           return;
@@ -1878,6 +1926,7 @@
       clearTimeout(timer); timer=setTimeout(()=>showDetail(i), detailCache.has(items[i].uri)?0:650);
     }, async i=>{ const it=items[i];                 // v36: an album opens its sleeve first; playlists play right away
       if(it.kind==="album" && window.__sleeve) window.__sleeve.open(it);
+      else if(it.kind==="crate"){ const saved={items, opts:{...opts, start:i}}; openCrate(host, it, ()=>renderBrowser(host, saved.items, saved.opts)); }
       else if(it.kind==="artist" && bigCovers()){        // v43: an artist opens their albums as covers
         try{ const d=await fetchTracks(it); if(!d.albums||!d.albums.length){ toast("No albums found."); return; }
           const saved={items, opts:{...opts, start:i}};
@@ -1893,7 +1942,7 @@
   // v43: Album view hides the track list for albums (the sleeve has them); playlists and artists keep theirs
   const bigCovers=()=>store.get("browseview")!=="list";
   function applyDetailMode(it){
-    const hide = bigCovers() && !!it && (it.kind==="album" || it.kind==="artist");
+    const hide = bigCovers() && !!it && (it.kind==="album" || it.kind==="artist" || it.kind==="crate");
     $("app").classList.toggle("nodetail", hide);
     $("app").classList.toggle("bigcovers", bigCovers());
     document.querySelectorAll(".viewtog").forEach(b=>{ b.innerHTML = bigCovers() ? `<svg viewBox="0 0 24 24"><path d="M3 5h18v2H3zm0 6h18v2H3zm0 6h18v2H3z"/></svg>Show tracks` : `<svg viewBox="0 0 24 24"><path d="M4 4h16v16H4V4zm2 2v12h12V6H6z"/></svg>Album view`; });
@@ -1916,9 +1965,11 @@
     pane.innerHTML=`<div class="loading">Loading your library…</div>`;
     try{
       const d=await api("/me/playlists",{query:{limit:50}});
-      const items=[{kind:"liked",uri:"liked:songs",name:"Liked Songs",sub:"Your saved songs"}].concat(((d&&d.items)||[]).filter(Boolean).map(mapPlaylist));
+      const crates=await Crates.all(false, d).catch(()=>[]);                 // v52: your crates come first
+      const notCrate=p=>p && !isCrateName(p.name);
+      const items=[{kind:"liked",uri:"liked:songs",name:"Liked Songs",sub:"Your saved songs"}].concat(crates, ((d&&d.items)||[]).filter(notCrate).map(mapPlaylist));
       let offset=50;
-      renderBrowser(pane, items, {pageSize:50, moreLabel:"playlists", more: d&&d.next ? async()=>{ const m=await api("/me/playlists",{query:{limit:50,offset}}); offset+=50; return ((m&&m.items)||[]).filter(Boolean).map(mapPlaylist); } : null});
+      renderBrowser(pane, items, {pageSize:50, moreLabel:"playlists", more: d&&d.next ? async()=>{ const m=await api("/me/playlists",{query:{limit:50,offset}}); offset+=50; return ((m&&m.items)||[]).filter(notCrate).map(mapPlaylist); } : null});
       libraryLoaded=true;
     }catch(e){
       if(e.status===429){ waitThenRetry(pane,"library",()=>{ libraryPromise=null; if(currentTab==="playlists") loadLibrary(); }); return; }
@@ -2374,6 +2425,124 @@
     move(i,d){ const l=recQ.list(), j=i+d; if(j<0||j>=l.length) return; [l[i],l[j]]=[l[j],l[i]]; recQ.save(l); }
   };
   window.__recQ=recQ;
+
+  // ================= v52: Crates — collections of albums you pull up any time =================
+  // Each crate is a private playlist in your Spotify account named "Crate · <name>" holding whole albums,
+  // so it shows up on every device. Vinylify shows a crate as album covers, not a song list.
+  const Crates={
+    _list:null, _albums:new Map(),
+    needPerm(){
+      if((store.get("scope")||"").includes("playlist-modify-private")) return false;
+      showGate(true); $("gateMsg").style.color="var(--accent2)";
+      $("gateMsg").textContent="New feature: crates are saved as private playlists in your Spotify account, so Vinylify needs permission to make playlists. Tap Connect Spotify to approve it.";
+      return true;
+    },
+    async all(force, firstPage){
+      if(this._list && !force) return this._list;
+      const u=await getMe(); let out=[], d=firstPage, offset=0;
+      for(let page=0; page<6; page++){
+        if(!d) d=await api("/me/playlists",{query:{limit:50,offset}});
+        ((d&&d.items)||[]).filter(p=>p && isCrateName(p.name) && (!u.id || !p.owner || p.owner.id===u.id)).forEach(p=>out.push(mapPlaylist(p)));
+        if(!d || !d.next) break; offset+=50; d=null;
+      }
+      out.sort((a,b)=>a.name.localeCompare(b.name));
+      this._list=out; return out;
+    },
+    // the albums in a crate, in the order they were added (one cover per album)
+    async albums(c, force){
+      const id=c.id||idOf(c.uri);
+      if(this._albums.has(id) && !force) return this._albums.get(id).albums;
+      const seen=new Map(); let offset=0;
+      for(let page=0; page<40; page++){
+        const d=await api(`/playlists/${id}/items`,{query:{limit:50,offset}});
+        ((d&&d.items)||[]).forEach(x=>{ const t=x&&(x.item||x.track); const a=t&&t.album; if(!a||!a.uri) return;
+          if(!seen.has(a.uri)) seen.set(a.uri,{album:mapAlbum(a), uris:[]}); seen.get(a.uri).uris.push(t.uri); });
+        if(!d || !d.next) break; offset+=50;
+      }
+      const rec={albums:[...seen.values()].map(v=>v.album), uris:new Map([...seen].map(([k,v])=>[k,v.uris]))};
+      this._albums.set(id,rec); return rec.albums;
+    },
+    async create(name){
+      const p=await api("/me/playlists",{method:"POST",body:{name:CRATE_PREFIX+name, public:false, description:"A crate of records — made in Vinylify"}});
+      const c=mapPlaylist(p); if(this._list){ this._list.push(c); this._list.sort((a,b)=>a.name.localeCompare(b.name)); }
+      this._albums.set(c.id,{albums:[],uris:new Map()}); libraryLoaded=false; libraryPromise=null;
+      return c;
+    },
+    async has(c, it){ await this.albums(c); const r=this._albums.get(c.id||idOf(c.uri)); return !!r && r.uris.has(it.uri); },
+    async addAlbum(c, it){
+      if(this.needPerm()) throw new Error("NEEDPERM");
+      if(await this.has(c,it)) return false;
+      let tracks=[], offset=0;
+      for(let page=0; page<10; page++){
+        const d=await api(`/albums/${idOf(it.uri)}/tracks`,{query:{limit:50,offset}});
+        tracks=tracks.concat(((d&&d.items)||[]).filter(Boolean).map(t=>t.uri));
+        if(!d || !d.next) break; offset+=50;
+      }
+      const id=c.id||idOf(c.uri);
+      for(let k=0;k<tracks.length;k+=100) await api(`/playlists/${id}/items`,{method:"POST",body:{uris:tracks.slice(k,k+100)}});
+      this._albums.delete(id); libraryLoaded=false; libraryPromise=null;
+      return true;
+    },
+    async removeAlbum(c, it){
+      if(this.needPerm()) throw new Error("NEEDPERM");
+      const id=c.id||idOf(c.uri);
+      await this.albums(c); const uris=(this._albums.get(id).uris.get(it.uri))||[];
+      const uniq=[...new Set(uris)];
+      for(let k=0;k<uniq.length;k+=100) await api(`/playlists/${id}/items`,{method:"DELETE",body:{items:uniq.slice(k,k+100).map(uri=>({uri}))}});
+      this._albums.delete(id); libraryLoaded=false; libraryPromise=null;
+    },
+    // put the crate on: the first album plays now, the rest wait in the record queue
+    async play(c, shuffle){
+      try{
+        let albums=(await this.albums(c)).slice();
+        if(!albums.length){ toast(`The ${c.name} crate is empty — open any album and tap + Crate.`); return; }
+        if(shuffle) for(let i=albums.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [albums[i],albums[j]]=[albums[j],albums[i]]; }
+        const [first,...rest]=albums;
+        recQ.save(rest.map(a=>({kind:"album",uri:a.uri,name:a.name,sub:a.sub||"",art:a.art||"",big:a.big||a.art||""})));
+        toast(rest.length ? `${c.name}: “${first.name}” goes on now — ${rest.length} more record${rest.length===1?"":"s"} in the queue` : `${c.name}: “${first.name}”`);
+        playItem(first);
+      }catch(e){ apiError(e); }
+    },
+    // the "+ Crate" picker
+    async pick(it){
+      if(this.needPerm()) return;
+      const sheet=$("crSheet"), list=$("crList");
+      $("crWhat").textContent=`“${it.name}”`+(it.sub?` — ${it.sub}`:"");
+      $("crName").value=""; sheet.classList.remove("hidden");
+      list.innerHTML=`<div class="crnone">Loading your crates…</div>`;
+      const close=()=>sheet.classList.add("hidden");
+      $("crCancel").onclick=close; sheet.onclick=e=>{ if(e.target===sheet) close(); };
+      const put=async(c,btn)=>{
+        if(btn){ btn.disabled=true; btn.querySelector(".ck").textContent="Adding…"; }
+        try{ const added=await this.addAlbum(c,it); close();
+          toast(added ? `Added “${it.name}” to ${c.name}` : `“${it.name}” is already in ${c.name}`); }
+        catch(e){ if(btn){ btn.disabled=false; btn.querySelector(".ck").textContent=""; } if(e.message!=="NEEDPERM") apiError(e); }
+      };
+      $("crForm").onsubmit=async e=>{ e.preventDefault(); const n=$("crName").value.trim(); if(!n) { $("crName").focus(); return; }
+        const ex=(this._list||[]).find(c=>c.name.toLowerCase()===n.toLowerCase());
+        try{ const c=ex||await this.create(n); await put(c,null); }catch(err){ apiError(err); } };
+      try{
+        const cs=await this.all(true);
+        if(!cs.length){ list.innerHTML=`<div class="crnone">No crates yet — name your first one below.</div>`; setTimeout(()=>$("crName").focus(),50); return; }
+        list.innerHTML=cs.map((c,k)=>`<button data-k="${k}"><span>${esc(c.name)}</span><span class="ck"></span></button>`).join("");
+        list.querySelectorAll("button").forEach(b=>{ const c=cs[+b.dataset.k]; b.onclick=()=>put(c,b);
+          this.has(c,it).then(h=>{ if(h && !b.disabled) b.querySelector(".ck").textContent="✓ in it"; }).catch(()=>{}); });
+      }catch(e){ list.innerHTML=`<div class="crnone">Couldn't load your crates.</div>`; apiError(e); }
+    }
+  };
+  window.__crates=Crates;
+  // open a crate as big album covers, with Play crate / Shuffle up top
+  async function openCrate(host, c, back, start=0){
+    host.innerHTML=`<div class="loading">Opening the ${esc(c.name)} crate…</div>`;
+    try{
+      const albums=await Crates.albums(c, true);
+      if(!albums.length){
+        host.innerHTML=`<div class="backbar"><button class="bk">‹ Back</button><span class="where">${esc(c.name)}</span></div><div class="empty">This crate is empty.<br>Open any album and tap <b style="color:var(--text)">+ Crate</b> to put it in.</div>`;
+        host.querySelector(".bk").onclick=back; return;
+      }
+      renderBrowser(host, albums, {start:Math.min(start,albums.length-1), back, backLabel:c.name, crate:c});
+    }catch(e){ apiError(e); host.innerHTML=`<div class="backbar"><button class="bk">‹ Back</button></div><div class="empty">Couldn't open the crate.</div>`; host.querySelector(".bk").onclick=back; }
+  }
   function nextRecord(){
     const l=recQ.list(); if(!l.length) return false;
     const it=l.shift(); recQ.save(l);
@@ -3152,7 +3321,7 @@
       const uri=item ? item.uri : S.albumUri; if(!uri || !uri.startsWith("spotify:album:")){ toast("Play a song first — then its album sleeve is here."); return; }
       const id=idOf(uri);
       JK.item=item||null;
-      $("jkPlace").classList.toggle("hidden", !item); $("jkQueue").classList.toggle("hidden", !item);
+      $("jkPlace").classList.toggle("hidden", !item); $("jkQueue").classList.toggle("hidden", !item); $("jkCrate").classList.toggle("hidden", !item);
       $("jkCover").src=(item?(item.big||item.art):(S.big||S.art))||""; $("jkCard").classList.remove("back");
       $("jk").classList.remove("hidden");
       if(JK.id!==id){ JK.id=id; $("jkBack").innerHTML=`<div class="jk-load">Opening the sleeve…</div>`; load(id).catch(()=>{ if(JK.id===id) $("jkBack").innerHTML=`<div class="jk-facts">Couldn't load this album's details. Check the internet connection and try again.</div>`; JK.id=null; }); }
@@ -3161,6 +3330,7 @@
     const flip=()=>$("jkCard").classList.toggle("back");
     $("jkPlace").onclick=()=>{ const it=JK.item; if(!it) return; close(); playItem(it); };
     $("jkQueue").onclick=()=>{ const it=JK.item; if(!it) return; window.__recQ.add(it); close(); };
+    $("jkCrate").onclick=()=>{ const it=JK.item; if(it && window.__crates) window.__crates.pick(it); };
     $("sleeveBtn").onclick=$("sleeveBtn2").onclick=()=>{ open(null); try{ pokeHud(); }catch(e){} };
     $("jkFront").onclick=flip; $("jkFlip").onclick=flip; $("jkClose").onclick=close;
     $("jk").addEventListener("click",e=>{ if(e.target.id==="jk") close(); });
