@@ -570,6 +570,12 @@
   #glDeck{position:absolute;left:-26%;right:-40%;top:-30%;bottom:-34%;width:166%;height:164%;display:none;z-index:3;pointer-events:none}
   #app.real.glready #glDeck{display:block}
   #app.real.glready .orbit{left:var(--gx,-4%);top:var(--gy,auto);bottom:auto}
+  /* v53: look straight down at the record player */
+  #topBtn{left:calc(-4% + 50px);font-size:0}
+  #topBtn svg{width:22px;height:22px;fill:none;stroke:var(--text);stroke-width:1.6}
+  #topBtn.sel{background:var(--accent);border-color:var(--accent)}
+  #topBtn.sel svg{stroke:#1a120c}
+  #app.real.glready #topBtn{left:calc(var(--gx,-4%) + 50px)}
   #app.real.glready .deck{visibility:hidden}
   #app.real .deck-wrap{overflow:visible}
   .opt input{appearance:none;-webkit-appearance:none;flex:none;width:22px;height:22px;margin-top:1px;border-radius:7px;border:2px solid var(--muted);display:grid;place-items:center;cursor:pointer}
@@ -714,6 +720,7 @@
     <section class="player">
       <div class="deck-wrap">
         <button class="orbit" id="orbitHandle" aria-label="Turn the turntable" title="Drag to turn the turntable · double-tap to reset">✋</button>
+        <button class="orbit" id="topBtn" aria-label="Look straight down" title="Look straight down at the turntable"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="10.5" cy="12" r="5.2"/><circle cx="10.5" cy="12" r="1.2"/><path d="M18 7v6.5l-3 2.5"/></svg></button>
         <div class="deck" id="deck">
           <div class="plinth"></div>
           <div class="platter"></div>
@@ -862,7 +869,7 @@
   const $ = id => document.getElementById(id);
   const DEFAULT_CID = "bf9f380acd184859b7a48a26475196bb";
   // ---- version (bump APP_VERSION with every update) ----
-  const APP_VERSION = "52";
+  const APP_VERSION = "54";
   const APP_DATE = "Nov 25, 2026";
   if(!store.get("cid")) store.set("cid", DEFAULT_CID);
 
@@ -2677,13 +2684,16 @@
     const h=$("orbitHandle"), deck=$("deck");
     const DEF={tilt:34, spin:0};
     let view=DEF; try{ view={...DEF,...JSON.parse(store.get("view")||"{}")}; }catch(e){}
-    const apply=()=>{ deck.style.setProperty("--tilt",view.tilt.toFixed(1)+"deg"); deck.style.setProperty("--spin",view.spin.toFixed(1)+"deg"); window.__view={...view}; };
+    const tb=$("topBtn");
+    const apply=()=>{ deck.style.setProperty("--tilt",(view.top?0:view.tilt).toFixed(1)+"deg"); deck.style.setProperty("--spin",view.spin.toFixed(1)+"deg"); window.__view={...view};
+      tb.classList.toggle("sel",!!view.top); tb.title=view.top?"Back to the angled view":"Look straight down at the turntable"; };
     apply();
+    tb.addEventListener("click",e=>{ e.stopPropagation(); view={...view, top:!view.top}; apply(); store.set("view",JSON.stringify(view)); });
     let drag=null, lastTap=0;
     h.addEventListener("pointerdown",e=>{
       e.stopPropagation(); e.preventDefault();
       try{ h.setPointerCapture(e.pointerId); }catch(_){}
-      drag={x:e.clientX,y:e.clientY,tilt:view.tilt,spin:view.spin,moved:false};
+      drag={x:e.clientX,y:e.clientY,tilt:view.top?4:view.tilt,spin:view.spin,moved:false};
       h.classList.add("on"); deck.classList.add("orbiting"); document.body.classList.add("grabbing");
     });
     h.addEventListener("pointermove",e=>{
@@ -2691,7 +2701,7 @@
       const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
       if(Math.hypot(dx,dy)>3) drag.moved=true;
       view={ spin: drag.spin + dx*0.45,                                  // left/right: turn it around
-             tilt: Math.max(4, Math.min(72, drag.tilt - dy*0.3)) };      // up/down: lay it back / stand it up
+             tilt: Math.max(4, Math.min(72, drag.tilt - dy*0.3)) };      // up/down: lay it back / stand it up (and leaves the top view)
       apply();
     });
     const end=()=>{
@@ -2851,7 +2861,7 @@
     bands:()=>bandFractions(),
     empty:()=>document.querySelector(".deck").classList.contains("empty"),
     thud:()=>{ try{ Sound.flick(); }catch(e){} },
-    view:()=>window.__view||{tilt:34,spin:0},
+    view:()=>window.__view||{tilt:34,spin:0,top:false},
     togglePlay:()=>$("playBtn").click(),
     toast:(m)=>toast(m),
     setRecordRectProvider:(f)=>{ recordRectProvider=f; },
@@ -3672,6 +3682,27 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
   const rubber  = new THREE.MeshStandardMaterial({ color:0x161616, roughness:0.95 });
   const strobeMat = new THREE.MeshStandardMaterial({ map:strobeTexture(), metalness:0.9, roughness:0.32 });
   const platterTopMat = new THREE.MeshStandardMaterial({ color:0xcfcfcf, metalness:1, roughness:0.3, roughnessMap:brushedTexture() });
+  const darkMetal = new THREE.MeshStandardMaterial({ color:0x2a2c2c, metalness:1, roughness:0.35 });
+  const leatherMat = new THREE.MeshPhysicalMaterial({ color:0x151515, roughness:0.62, sheen:0.25, sheenColor:0x2a2a2a });
+
+  // v53: real photographed materials (ambientCG, CC0) from the tex/ folder: walnut, brushed aluminium,
+  // dark metal, rubber and leather. Until they arrive (or if they can't load) the drawn ones above stay.
+  const texLoader=new THREE.TextureLoader();
+  function loadTex(name, srgb, repeat){
+    return new Promise((ok,bad)=>texLoader.load(new URL('tex/'+name+'.jpg', document.baseURI).href, t=>{
+      t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=ANISO; if(repeat) t.repeat.set(repeat[0],repeat[1]);
+      t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; ok(t); }, undefined, bad));
+  }
+  function dress(mats, name, {repeat, normal=1, rough=true, roughness, color=0xffffff}={}){
+    Promise.all([loadTex(name+'_c',true,repeat), loadTex(name+'_n',false,repeat), rough?loadTex(name+'_r',false,repeat):null]).then(([c,n,r])=>{
+      mats.forEach(m=>{ m.map=c; m.normalMap=n; m.normalScale=new THREE.Vector2(normal,normal); if(r){ m.roughnessMap=r; } if(roughness!=null) m.roughness=roughness; m.color.set(color); m.needsUpdate=true; });
+    }).catch(()=>{});
+  }
+  dress([woodMat], 'wood', {repeat:[1.6,1], normal:0.5, roughness:1.0});
+  dress([satin], 'alu', {normal:0.35, roughness:0.9});
+  dress([darkMetal], 'dark', {normal:0.6, roughness:1.0});
+  dress([rubber], 'rubber', {repeat:[2.2,2.2], normal:0.5, rough:false, roughness:0.92, color:0x9a9a9a});
+  dress([leatherMat], 'leather', {repeat:[3.2,3.2], normal:0.85, rough:false, roughness:0.55, color:0x9a9a9a});
 
   // grooves are concentric: light smears along them. anisotropyMap holds the groove direction per pixel.
   function grooveDirTexture(){
@@ -3705,8 +3736,13 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
   const plinth = new THREE.Mesh(new RoundedBoxGeometry(PLINTH.x1-PLINTH.x0, PLINTH.h, PLINTH.z1-PLINTH.z0, 5, 0.045), woodMat);
   plinth.position.set((PLINTH.x0+PLINTH.x1)/2, -PLINTH.h/2, (PLINTH.z0+PLINTH.z1)/2);
   plinth.castShadow=true; plinth.receiveShadow=true; deck.add(plinth);
+  // v53: a leather top panel set into the walnut, with a wood border all round
+  const INLAY=0.11;
+  const inlay = new THREE.Mesh(new RoundedBoxGeometry(PLINTH.x1-PLINTH.x0-2*INLAY, 0.006, PLINTH.z1-PLINTH.z0-2*INLAY, 3, 0.0028), leatherMat);
+  inlay.position.set((PLINTH.x0+PLINTH.x1)/2, 0.002, (PLINTH.z0+PLINTH.z1)/2); inlay.receiveShadow=true;
+  // v54: the leather panel is off — the whole top is walnut again (add it back with deck.add(inlay))
   [[PLINTH.x0+0.2,PLINTH.z0+0.2],[PLINTH.x1-0.2,PLINTH.z0+0.2],[PLINTH.x0+0.2,PLINTH.z1-0.2],[PLINTH.x1-0.2,PLINTH.z1-0.2]].forEach(([x,z])=>{
-    const f=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.12,0.07,40), satin); f.position.set(x,-PLINTH.h-0.035,z); f.castShadow=true; deck.add(f);
+    const f=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.12,0.07,40), rubber); f.position.set(x,-PLINTH.h-0.035,z); f.castShadow=true; deck.add(f);
   });
   // a soft shadow pad under the whole thing
   const shadowCatcher=new THREE.Mesh(new THREE.PlaneGeometry(8,8), new THREE.ShadowMaterial({opacity:0.35}));
@@ -3748,7 +3784,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
   const PIV = new THREE.Vector3(1.05*R, 0, -0.95*R);
   const ARM_Y = REC_Y + REC_H + 0.056;          // height of the arm tube
   // base housing on the plinth
-  const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.17,0.07,64), blackGloss);
+  const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.17,0.07,64), darkMetal);
   housing.position.set(PIV.x, 0.035, PIV.z); housing.castShadow=true; housing.receiveShadow=true; deck.add(housing);
   const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.06,ARM_Y-0.05,48), chrome);
   pillar.position.set(PIV.x, 0.05+(ARM_Y-0.05)/2, PIV.z); pillar.castShadow=true; deck.add(pillar);
@@ -3759,7 +3795,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
   const TUBE_L = 1.22;
   const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.016,0.016,TUBE_L+0.28,32), chrome);
   tube.rotation.x = Math.PI/2; tube.position.z = (TUBE_L-0.28)/2; tube.castShadow=true; arm.add(tube);
-  const cw = new THREE.Mesh(new THREE.CylinderGeometry(0.068,0.068,0.15,48), blackMatte);
+  const cw = new THREE.Mesh(new THREE.CylinderGeometry(0.068,0.068,0.15,48), darkMetal);
   cw.rotation.x=Math.PI/2; cw.position.z=-0.3; cw.castShadow=true; arm.add(cw);
   const cwRing = new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,0.02,48), chrome); cwRing.rotation.x=Math.PI/2; cwRing.position.z=-0.215; arm.add(cwRing);
   // headshell turned toward the record, with a cartridge and a finger lift
@@ -3833,7 +3869,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
   const knob = new THREE.Mesh(new RoundedBoxGeometry(0.12,0.04,0.07,3,0.01), satin); knob.position.set(1.42,0.022,0.62); knob.castShadow=true; deck.add(knob);
   // nameplate
   const plateMat = new THREE.MeshStandardMaterial({ map:textTex([{text:'VINYLIFY',font:'600 64px Georgia, serif'}],512,128,{bg:'#b9a27a',fg:'#2a1a0c'}), metalness:0.9, roughness:0.35 });
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.5,0.125), plateMat); plate.rotation.x=-Math.PI/2; plate.position.set(1.2,0.002,1.14); deck.add(plate);
+  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.5,0.125), plateMat); plate.rotation.x=-Math.PI/2; plate.position.set(1.2,0.0065,1.14); deck.add(plate);
 
   // ---------- record label: album art + side ----------
   let artImg=null, artUrl=null, labelKey='';
@@ -3871,15 +3907,19 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
   // frame the whole turntable inside the space the page gives it (and inside the screen on narrow phones)
   const fitPts=[]; for(const x of [PLINTH.x0,PLINTH.x1]) for(const z of [PLINTH.z0,PLINTH.z1]) for(const y of [-0.06, 0.42]) fitPts.push(new THREE.Vector3(x,y,z));
   let camKey="";
-  let glBox=null;
+  let glBox=null, polarNow=null;
   function placeCamera(){
     const v=V.view(); const w=canvas.clientWidth||1, h=canvas.clientHeight||1;
     const cr=canvas.getBoundingClientRect(), dw=(canvas.parentElement||canvas).getBoundingClientRect();
     const fy=V.S.placeAnim ? 0 : flipG.position.y-(REC_Y+REC_H/2);   // how high the record is lifted (flipping); a record being put on doesn't move the camera
-    const key=[document.getElementById('app').classList.contains('fullpage'),v.tilt,v.spin,fy.toFixed(3),w,h,Math.round(cr.left),Math.round(cr.top),Math.round(dw.width),Math.round(dw.height),innerWidth,innerHeight].join(",");
+    // v53: the top view eases the camera up until it looks straight down; it eases back the same way
+    const goalPolar = v.top ? 0.0015 : THREE.MathUtils.degToRad(Math.max(6, Math.min(80, 14 + v.tilt*1.05)));
+    if(polarNow==null) polarNow=goalPolar;
+    else { polarNow += (goalPolar-polarNow)*0.14; if(Math.abs(goalPolar-polarNow)<0.0004) polarNow=goalPolar; }
+    const key=[document.getElementById('app').classList.contains('fullpage'),polarNow.toFixed(4),v.spin,fy.toFixed(3),w,h,Math.round(cr.left),Math.round(cr.top),Math.round(dw.width),Math.round(dw.height),innerWidth,innerHeight].join(",");
     if(key===camKey) return; camKey=key;
     camera.aspect=w/h;
-    const polar = THREE.MathUtils.degToRad(Math.max(6, Math.min(80, 14 + v.tilt*1.05)));
+    const polar = polarNow;
     const az = THREE.MathUtils.degToRad(-v.spin);
     // the room we may fill: around the deck area, never off the screen
     const M=8;
@@ -3900,6 +3940,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
     }
     let dist=6;
     const put=()=>{ camera.position.set(target.x + dist*Math.sin(polar)*Math.sin(az), target.y + dist*Math.cos(polar), target.z + dist*Math.sin(polar)*Math.cos(az));
+      camera.up.set(-Math.sin(az), 0, -Math.cos(az));     // "up" on screen = the back of the turntable (works looking straight down too)
       camera.lookAt(target); camera.updateMatrixWorld(); camera.clearViewOffset(); camera.updateProjectionMatrix(); };
     let box=null;
     for(let it=0; it<4; it++){
@@ -3922,7 +3963,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
     if(oh){ const q=new THREE.Vector3(PLINTH.x0, PLINTH.h, PLINTH.z0).project(camera);
       const px=cr.left+(q.x+1)/2*w, py=cr.top+(1-q.y)/2*h;
       const gx=Math.max(M, Math.min(innerWidth-50, px-46)), gy=Math.max(M, py-50);
-      oh.style.setProperty('--gx',(gx-dw.left)+'px'); oh.style.setProperty('--gy',(gy-dw.top)+'px'); }
+      [oh, document.getElementById('topBtn')].forEach(el=>{ if(el){ el.style.setProperty('--gx',(gx-dw.left)+'px'); el.style.setProperty('--gy',(gy-dw.top)+'px'); } }); }
   }
   function resize(){
     const w=canvas.clientWidth, h=canvas.clientHeight;
